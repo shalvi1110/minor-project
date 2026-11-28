@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #F2F4F3;
+    color: #22303A;
+    font-family: 'Public Sans', system-ui, sans-serif;
+  }
+
+  :focus-visible {
+    outline: 2px solid #22303A;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
