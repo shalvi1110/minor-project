@@ -100,6 +100,16 @@ class DataStore:
             return self._forecast_cache
         if LAST_GOOD_PARQUET.exists():
             df = pd.read_parquet(LAST_GOOD_PARQUET)
+            # Guard: drop duplicates so a dirty parquet never causes double-counts
+            before = len(df)
+            df = df.sort_values("risk_score", ascending=False).drop_duplicates(
+                subset=["ward_id", "target_date"], keep="first"
+            ).reset_index(drop=True)
+            if len(df) != before:
+                logger.warning(
+                    "Parquet had %d duplicate ward-date rows; dropped to %d unique rows.",
+                    before - len(df), len(df),
+                )
             self._forecast_cache = df
             return df
         if FALLBACK_FEATURES_PARQUET.exists():

@@ -85,6 +85,22 @@ CREATE TABLE IF NOT EXISTS mortality_anchors (
 );
 
 CREATE OR REPLACE VIEW latest_risk AS
-SELECT DISTINCT ON (ward_id, target_date) *
-FROM risk_forecast
-ORDER BY ward_id, target_date, issue_date DESC;
+-- Always serves only the single most-recent forecast run (max issue_date).
+-- lead_days is recomputed as target_date - issue_date so day=0 is always "today".
+WITH latest_issue AS (
+    SELECT MAX(issue_date) AS issue_date FROM risk_forecast
+)
+SELECT
+    r.ward_id,
+    r.issue_date,
+    r.target_date,
+    (r.target_date - li.issue_date) AS lead_days,
+    r.risk_score,
+    r.category,
+    r.rr_est,
+    r.excess_deaths_est,
+    r.top_factors,
+    r.model_version
+FROM risk_forecast r
+JOIN latest_issue li ON r.issue_date = li.issue_date
+ORDER BY r.ward_id, r.target_date;

@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { to: '/map', label: 'Risk map', icon: Map },
   { to: '/forecast', label: 'Forecast', icon: Calendar },
   { to: '/alerts', label: 'Alerts', icon: Bell },
-  { to: '/model', label: 'Model', icon: Cpu },
+
   { to: '/whatif', label: 'What-if', icon: SlidersHorizontal },
 ];
 

@@ -8,7 +8,7 @@ import MapPage from './pages/MapPage';
 import ForecastPage from './pages/ForecastPage';
 import AlertsPage from './pages/AlertsPage';
 import WhatIfPage from './pages/WhatIfPage';
-import PlaceholderPage from './pages/PlaceholderPage';
+
 
 export default function App() {
   return (
@@ -21,15 +21,7 @@ export default function App() {
             <Route path="map" element={<MapPage />} />
             <Route path="forecast" element={<ForecastPage />} />
             <Route path="alerts" element={<AlertsPage />} />
-            <Route
-              path="model"
-              element={
-                <PlaceholderPage
-                  title="Model"
-                  description="Model card, performance metrics, and feature sensitivity."
-                />
-              }
-            />
+            
             <Route path="whatif" element={<WhatIfPage />} />
           </Route>
         </Routes>
