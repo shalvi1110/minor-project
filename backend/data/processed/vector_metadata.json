@@ -1,0 +1,74 @@
+[
+  {
+    "chunk_id": "Ahmedabad_Municipal_Heat_Action_Plan_and_Ward_Authority_Protocols_p1_c0",
+    "text": "# Ward-Level Heat Preparedness and Authority Response Protocols ## Moderate Risk (Score 25–49) Maintain routine monitoring and public awareness on hydration and shade. Inspect public drinking water points, bus shelters, and Urban Health Centres (UHCs) to ensure ORS packets and drinking water are stocked. ## High Risk (Score 50–74) Open designated cooling centres (temples, community halls, libraries, and public buildings) from 11 am to 5 pm. Shift municipal outdoor work and sanitation schedules away from peak afternoon hours (12 pm to 4 pm). Alert local hospitals and UHCs to prepare heat-illness beds and ORS corners. Conduct outreach to elderly residents, informal settlements, and high-vulnerability wards. ## Extreme Risk (Score 75–100) Extend cooling centre operating hours and deploy mobile drinking water tankers to high-risk pockets. Pre-position 108 ambulances and hospital heat-illness teams in priority wards. Coordinate with power utilities for load management to minimize afternoon outages affecting cooling. Issue targeted, approver-reviewed advisories in English, Hindi, and Gujarati via official channels.",
+    "metadata": {
+      "document_name": "Ahmedabad Municipal Heat Action Plan and Ward Authority Protocols",
+      "source_url": "https://www.nrdc.org/resources/ahmedabad-heat-action-plan",
+      "category": "authority_protocols",
+      "publication_date": "2024",
+      "page_number": 1,
+      "chunk_index": 0
+    }
+  },
+  {
+    "chunk_id": "HeatWatch_Ahmedabad_Project_Architecture_ML_Model_and_Risk_Methodology_p1_c0",
+    "text": "# HeatWatch Ahmedabad — System Overview & Methodology HeatWatch Ahmedabad is a ward-level Heat-Health Early Warning System covering all 48 Ahmedabad Municipal Corporation (AMC) wards (numbered 01 to 48). It forecasts daily 0–100 Heat-Health Risk Scores five days ahead, explains the drivers behind each ward's score, and supports a human-in-the-loop multilingual alert workflow (English, Hindi, Gujarati). ## Thermal Stress Indices - **UTCI (Universal Thermal Climate Index)**: Feels-like temperature combining air temperature, humidity, wind speed, and mean radiant temperature (solar radiation). Normalized from 26 °C (0) to 46 °C (100), carrying 35% of the heat hazard score. - **WBGT (Wet-Bulb Globe Temperature)**: Measures combined heat and humidity stress (especially important for outdoor workers). Normalized from 18 °C (0) to 32 °C (100), carrying 25% of the hazard score. Uses the Bureau of Meteorology shade approximation. - **Heat Index (HI)**: Feels-like temperature combining air temperature and relative humidity. Normalized from 27 °C (0) to 54 °C (100), carrying 15% of the hazard score. - **Nighttime Minimum Temperature**: Measures lack of overnight cooling recovery. Normalized from 20 °C (0) to 30 °C (100), carrying 15% of the hazard score. - **Consecutive Hot Nights (≥ 28 °C)**: Normalized from 0 to 5 consecutive nights, carrying 10% of the hazard score. ## Risk Score Formula & Thresholds The 0–100 Heat-Health Risk Score combines **75% Heat Hazard** and **25% Ward Vulnerability** (population density 30%, child share 20%, outdoor worker proxy 20%, SC/ST share 15%, inverse literacy 15% in the vulnerability index). - **Low**: 0 to < 25 (routine monitoring) - **Moderate**: 25 to < 50 (hydration and shade messaging) - **High**: 50 to < 75 (auto-draft alert triggered; cooling centres 11 am–5 pm) - **Extreme**: 75 to 100 (auto-draft alert triggered; extended cooling centres, mobile water, ambulance pre-positioning) There is no single fixed air-temperature cutoff (like Tmax > 40 °C); a more vulnerable ward can reach High risk at a lower temperature than a less vulnerable ward. ## Machine Learning Model (risk_xgb_v1) - Monotone-constrained **XGBoost Regressor** trained on 2010–2022 data, validated on 2023–2024, and tested on 2025. - Uses 30 weather, thermal, temporal, and Census demographic features with 16 monotonicity constraints so higher heat or vulnerability never reduces predicted risk. - Test metrics: **MAE = 0.645**, **RMSE = 0.8786**, **R² = 0.9971**, **High+ Recall = 97.79%** (outperforming the simple `Tmax > 40 °C` rule baseline which has MAE = 33.34 and Recall = 10.72%). - Explains individual ward predictions using **SHAP** top-3 contributing factors. - Calibrated against published city-level mortality anchors (Azhar et al. 2014 for the May 2010 Ahmedabad heatwave; de Bont et al. 2024 for 10 Indian cities). Labels are knowledge-guided, not observed ward-level death counts.",
+    "metadata": {
+      "document_name": "HeatWatch Ahmedabad Project Architecture ML Model and Risk Methodology",
+      "source_url": "https://github.com/shalvi1110/minor-project",
+      "category": "project_documentation",
+      "publication_date": "2026",
+      "page_number": 1,
+      "chunk_index": 0
+    }
+  },
+  {
+    "chunk_id": "HeatWatch_Ahmedabad_Project_Architecture_ML_Model_and_Risk_Methodology_p1_c1",
+    "text": "16 monotonicity constraints so higher heat or vulnerability never reduces predicted risk. - Test metrics: **MAE = 0.645**, **RMSE = 0.8786**, **R² = 0.9971**, **High+ Recall = 97.79%** (outperforming the simple `Tmax > 40 °C` rule baseline which has MAE = 33.34 and Recall = 10.72%). - Explains individual ward predictions using **SHAP** top-3 contributing factors. - Calibrated against published city-level mortality anchors (Azhar et al. 2014 for the May 2010 Ahmedabad heatwave; de Bont et al. 2024 for 10 Indian cities). Labels are knowledge-guided, not observed ward-level death counts. ## Database & Alert Safety - **PostgreSQL** with 7 tables (`wards`, `ward_demographics`, `weather_daily`, `risk_forecast`, `alerts`, `model_registry`, `mortality_anchors`) and a `latest_risk` view that always serves the single latest forecast run (`MAX(issue_date)`). - Automatic fallback to local Parquet/GeoJSON cache when offline. - **Human-in-the-loop alerts**: The scheduler runs every 3 hours (`:05 IST`) and only creates `draft` alerts for High/Extreme wards. Sending requires an `approver` JWT login and explicit approval; `DRY_RUN=true` is supported for safe testing.",
+    "metadata": {
+      "document_name": "HeatWatch Ahmedabad Project Architecture ML Model and Risk Methodology",
+      "source_url": "https://github.com/shalvi1110/minor-project",
+      "category": "project_documentation",
+      "publication_date": "2026",
+      "page_number": 1,
+      "chunk_index": 1
+    }
+  },
+  {
+    "chunk_id": "NDMA_Heatwave_Prevention_and_Safety_Guidelines_p1_c0",
+    "text": "# Heatwave Prevention Guidelines (NDMA) Avoid going out in the sun, especially between 12:00 noon and 3:00 pm. Drink sufficient water and as often as possible, even if you do not feel thirsty. Wear lightweight, light-coloured, loose, and porous cotton clothes. Use protective goggles, an umbrella or hat, and shoes or chappals while going out in the sun. Avoid strenuous outdoor activities when the outside temperature is high, especially between 12 noon and 3 pm. Avoid alcohol, tea, coffee, and carbonated soft drinks, which dehydrate the body. Avoid high-protein food and do not eat stale food. If you work outside, use a hat or an umbrella and also use a damp cloth on your head, neck, face, and limbs. Carry water with you while travelling. Use ORS (Oral Rehydration Solution), homemade drinks like lassi, torani (rice water), lemon water, and buttermilk to help rehydrate the body. Keep animals in shade and give them plenty of water to drink. Keep your home cool by using curtains, shutters, or sunshade and open windows at night. Use fans, damp clothing, and take baths in cold water frequently.",
+    "metadata": {
+      "document_name": "NDMA Heatwave Prevention and Safety Guidelines",
+      "source_url": "https://ndma.gov.in/Natural-Hazards/Heat-Wave",
+      "category": "prevention_guidelines",
+      "publication_date": "2024",
+      "page_number": 1,
+      "chunk_index": 0
+    }
+  },
+  {
+    "chunk_id": "Vulnerable_Groups_Outdoor_Workers_Elderly_and_School_Safety_p1_c0",
+    "text": "# Safety Guidelines for Vulnerable Groups During Heatwaves ## Outdoor Workers Reschedule heavy labour and outdoor construction work to cooler morning and late afternoon hours, avoiding 12 pm to 4 pm peak heat. Provide shaded rest areas and clean, cool drinking water at worksites. Encourage frequent short rest breaks, buddy checks for early signs of dizziness or fatigue, and light breathable cotton clothing. ## Elderly and Chronically Ill Residents Check on elderly neighbours, people living alone, and residents with heart, kidney, or respiratory conditions at least twice a day during High and Extreme heat days. Keep living spaces ventilated during cooler night hours and shaded during the day. Watch closely for reduced urine output, confusion, or dizziness, and contact a doctor promptly if symptoms appear. ## Infants, Children, and Schools Never leave infants, children, or pets in parked vehicles, even for a short time. Schools should shift outdoor assemblies and sports to early morning hours, ensure clean drinking water stations are stocked, allow loose cotton clothing, and watch students for headaches, weakness, or nausea.",
+    "metadata": {
+      "document_name": "Vulnerable Groups Outdoor Workers Elderly and School Safety",
+      "source_url": "https://ncdc.mohfw.gov.in/",
+      "category": "vulnerable_groups",
+      "publication_date": "2024",
+      "page_number": 1,
+      "chunk_index": 0
+    }
+  },
+  {
+    "chunk_id": "WHO_and_NCDC_Heat-Related_Illness_First_Aid_and_Emergency_Protocol_p1_c0",
+    "text": "# Heat Exhaustion and Heatstroke Symptoms and First Aid ## Heat Exhaustion Symptoms include heavy sweating, weakness, fatigue, dizziness, headache, nausea or vomiting, muscle cramps, and fast weak pulse. Move the person to a cool shaded or air-conditioned area. Loosen or remove excess clothing. Apply cool wet cloths or fan the skin while misting with cool water. Offer small sips of cool water or ORS if the person is fully alert and not vomiting. ## Heatstroke (Medical Emergency) Heatstroke is a life-threatening medical emergency. Warning signs include high body temperature, hot dry or flushed skin, confusion, slurred speech, disorientation, fainting, loss of consciousness, or seizures. Immediately call emergency medical services (108 in India) or transport the person to the nearest hospital or primary health centre. While waiting for medical help, move the person to shade, remove excess outer clothing, and start rapid external cooling by applying cold wet towels, ice packs wrapped in cloth to the neck, armpits, and groin, and continuous fanning. Do NOT force fluids into an unconscious or confused person. This guidance is for public awareness and emergency preparedness and is not a substitute for professional medical diagnosis or treatment.",
+    "metadata": {
+      "document_name": "WHO and NCDC Heat-Related Illness First Aid and Emergency Protocol",
+      "source_url": "https://www.who.int/news-room/fact-sheets/detail/climate-change-heat-and-health",
+      "category": "emergency_health",
+      "publication_date": "2024",
+      "page_number": 1,
+      "chunk_index": 0
+    }
+  }
+]

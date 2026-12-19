@@ -2,6 +2,7 @@ import React from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import NavRail, { MobileNav } from './NavRail';
 import StatusLine from './StatusLine';
+import ChatbotWidget from './ChatbotWidget';
 
 export default function AppLayout() {
   const { pathname } = useLocation();
@@ -32,6 +33,7 @@ export default function AppLayout() {
         </main>
         <MobileNav />
       </div>
+      <ChatbotWidget />
     </div>
   );
 }

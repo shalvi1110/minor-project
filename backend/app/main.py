@@ -35,6 +35,7 @@ from backend.app.services.auth import (
 from backend.app.services.pipeline import run_forecast_pipeline
 from backend.app.services.store import store
 from backend.app.services.twilio_service import send_whatsapp_alert
+from backend.chatbot.router import router as chatbot_router
 from ml.predict import build_whatif_features, get_meta, predict_wards
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -75,6 +76,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(chatbot_router)
 
 
 @app.middleware("http")

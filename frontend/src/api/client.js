@@ -142,3 +142,20 @@ export async function sendAlert(id, body = {}) {
   });
 }
 
+export async function sendChatMessage(body) {
+  return request('/api/chatbot/chat', {
+    method: 'POST',
+    body,
+  });
+}
+
+export async function getChatbotHealth() {
+  return request('/api/chatbot/health');
+}
+
+export async function clearChatSession(sessionId) {
+  return request(`/api/chatbot/session/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+  });
+}
+
