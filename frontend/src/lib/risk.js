@@ -1,9 +1,69 @@
 export const CATEGORY_COLORS = {
-  Low: '#BFD8D2',
-  Moderate: '#F2C75C',
-  High: '#E07B39',
-  Extreme: '#A4243B',
+  Low: '#5BBFAE',
+  Moderate: '#F4C84E',
+  High: '#F28A3A',
+  Extreme: '#E23D55',
 };
+
+// Text colour that stays readable on top of each category fill.
+export const CATEGORY_TEXT = {
+  Low: '#0B1A1D',
+  Moderate: '#241B00',
+  High: '#2A1100',
+  Extreme: '#FFFFFF',
+};
+
+// Score thresholds used by the API: Low < 25, Moderate < 50, High < 75, Extreme >= 75.
+export const CATEGORY_RANGES = [
+  { label: 'Low', from: 0, to: 25 },
+  { label: 'Moderate', from: 25, to: 50 },
+  { label: 'High', from: 50, to: 75 },
+  { label: 'Extreme', from: 75, to: 100 },
+];
+
+export function categoryFromScore(score) {
+  if (score >= 75) return 'Extreme';
+  if (score >= 50) return 'High';
+  if (score >= 25) return 'Moderate';
+  return 'Low';
+}
+
+/** hex ('#RRGGBB' or '#RGB') + alpha -> 'rgba(...)' */
+export function hexA(hex, alpha) {
+  let h = (hex || '#000000').replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const n = parseInt(h, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+const HEAT_STOPS = [
+  [0, [91, 191, 174]],
+  [0.35, [244, 200, 78]],
+  [0.68, [242, 138, 58]],
+  [1, [226, 61, 85]],
+];
+
+/** t in 0..1 -> interpolated colour on the risk scale, as a hex string. */
+export function heatColor(t) {
+  const x = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < HEAT_STOPS.length; i += 1) {
+    const [t1, c1] = HEAT_STOPS[i];
+    const [t0, c0] = HEAT_STOPS[i - 1];
+    if (x <= t1) {
+      const k = (x - t0) / (t1 - t0 || 1);
+      const rgb = c0.map((v, j) => Math.round(v + (c1[j] - v) * k));
+      return `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    }
+  }
+  return '#E23D55';
+}
+
+/** Number formatting that never throws on missing API values. */
+export function fmt(value, digits = 1) {
+  return typeof value === 'number' && !Number.isNaN(value)
+    ? value.toFixed(digits)
+    : '–';
+}
 
 export const CATEGORY_ORDER = ['Low', 'Moderate', 'High', 'Extreme'];
 

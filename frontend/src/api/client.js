@@ -118,10 +118,6 @@ export async function whatIf(body) {
   });
 }
 
-export async function getReplay(event = 'may-2010', date = '2010-05-20') {
-  return request(`/api/v1/replay?event=${encodeURIComponent(event)}&date=${encodeURIComponent(date)}`);
-}
-
 export async function getAlerts() {
   return request('/api/v1/alerts');
 }
@@ -144,9 +140,5 @@ export async function sendAlert(id, body = {}) {
     method: 'POST',
     body,
   });
-}
-
-export async function getModel() {
-  return request('/api/v1/model');
 }
 

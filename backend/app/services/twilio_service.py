@@ -68,13 +68,21 @@ def send_whatsapp_alert(
         else f"whatsapp:{from_num}"
     )
 
-    client = Client(sid, token)
-
-    msg = client.messages.create(
-        from_=from_wa,
-        to=to_wa,
-        content_sid=content_sid
-    )
+    try:
+        client = Client(sid, token)
+        msg = client.messages.create(
+            from_=from_wa,
+            to=to_wa,
+            content_sid=content_sid
+        )
+    except Exception as exc:
+        logger.error("Twilio WhatsApp send failed for alert %s: %s", alert_id, exc)
+        return {
+            "status": "failed",
+            "provider_ref": "",
+            "mode": "twilio-error",
+            "error": str(exc),
+        }
 
     logger.info(
         "WhatsApp alert %s submitted successfully. SID: %s",

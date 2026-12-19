@@ -238,6 +238,11 @@ def send_alert(
         )
     to_number = body.to_number if body else None
     result = send_whatsapp_alert(alert_id=alert_id, message=existing["message"], to_number=to_number)
+    if result.get("status") == "failed":
+        raise HTTPException(
+            status_code=502,
+            detail=result.get("error") or f"WhatsApp delivery failed ({result.get('mode', 'unknown')})",
+        )
     updated = store.mark_alert_sent(alert_id, provider_ref=result["provider_ref"])
     if not updated:
         raise HTTPException(status_code=500, detail="Failed to update alert status to sent")

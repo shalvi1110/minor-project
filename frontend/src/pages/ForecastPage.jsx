@@ -1,203 +1,188 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import {
   ResponsiveContainer,
-  BarChart,
-  Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   ReferenceLine,
-  Cell,
-  LabelList,
+  Tooltip,
 } from 'recharts';
-import { getRiskMap, getWard } from '../api/client';
+import { getWard } from '../api/client';
+import { loadForecastGrid, peekForecastGrid } from '../lib/forecastCache';
 import {
   formatDate,
   formatShortDay,
   CATEGORY_COLORS,
   CATEGORY_ORDER,
-  WARD_ZONES,
+  hexA,
+  fmt,
 } from '../lib/risk';
+import { useTheme } from '../context/ThemeContext';
+import useReducedMotion from '../hooks/useReducedMotion';
+import PageHeader from '../components/PageHeader';
+import SlidingTabs from '../components/SlidingTabs';
+import RiskBadge from '../components/RiskBadge';
+import Skeleton from '../components/Skeleton';
 
-// In-memory module cache for the 5 parallel requests
-let cachedGridData = null;
 const wardDetailCache = {};
 
+const LEVEL_TABS = [
+  { value: 'All', label: 'All wards' },
+  { value: 'Moderate', label: 'Moderate+' },
+  { value: 'High', label: 'High+' },
+  { value: 'Extreme', label: 'Extreme' },
+];
+
+const SORT_TABS = [
+  { value: 'ward', label: 'Ward name' },
+  { value: 'score', label: "Today's score" },
+];
+
+function TrendTooltip({ active, payload }) {
+  if (!active || !payload || !payload.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div className="rounded-control border border-river bg-panel px-3 py-2 text-xs shadow-xl">
+      <div className="font-medium text-ink">{formatDate(p.date)}</div>
+      <div className="mt-1 flex items-center gap-2 text-slate">
+        <span
+          className="inline-block h-2 w-2 rounded-full"
+          style={{ backgroundColor: CATEGORY_COLORS[p.category] }}
+        />
+        <span className="tabular-nums text-ink">{p.risk_score}</span>, {p.category}
+      </div>
+    </div>
+  );
+}
+
 export default function ForecastPage() {
-  const [data, setData] = useState(cachedGridData);
-  const [loading, setLoading] = useState(!cachedGridData);
+  const initial = peekForecastGrid();
+  const [data, setData] = useState(initial);
+  const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState(null);
 
-  // Filters & Sorting
   const [search, setSearch] = useState('');
   const [minLevel, setMinLevel] = useState('All');
   const [sortBy, setSortBy] = useState('ward');
 
-  // Selected ward for below-grid chart
   const [selectedWardId, setSelectedWardId] = useState(null);
   const [wardDetail, setWardDetail] = useState(null);
   const [wardLoading, setWardLoading] = useState(false);
   const [wardError, setWardError] = useState(null);
 
+  const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const detailRef = useRef(null);
+
   useEffect(() => {
-    if (cachedGridData) {
-      setData(cachedGridData);
-      setLoading(false);
-      return;
-    }
-
-    let isMounted = true;
+    if (data) return undefined;
+    let mounted = true;
     setLoading(true);
-    setError(null);
-
-    Promise.all([0, 1, 2, 3, 4].map((day) => getRiskMap(day)))
-      .then((results) => {
-        if (!isMounted) return;
-
-        const dates = results.map((r) => r.date);
-        const wardsMap = {};
-
-        results.forEach((r, dayIdx) => {
-          (r.features || []).forEach((f) => {
-            const props = f.properties || {};
-            const wid = props.ward_id;
-            if (!wid) return;
-
-            if (!wardsMap[wid]) {
-              wardsMap[wid] = {
-                ward_id: wid,
-                ward_name: props.ward_name || `Ward ${wid}`,
-                zone: WARD_ZONES[wid] || 'Unknown',
-                days: [],
-              };
-            }
-
-            wardsMap[wid].days[dayIdx] = {
-              day: r.day,
-              date: r.date,
-              risk_score: props.risk_score || 0,
-              category: props.category || 'Low',
-              utci_max: props.utci_max || 0,
-              tmax: props.tmax || 0,
-            };
-          });
-        });
-
-        const rows = Object.values(wardsMap);
-        const gridData = { dates, rows };
-        cachedGridData = gridData;
-
-        setData(gridData);
+    loadForecastGrid()
+      .then((grid) => {
+        if (!mounted) return;
+        setData(grid);
         setLoading(false);
       })
       .catch((err) => {
-        if (isMounted) {
-          setError(err.message || 'Could not load forecast data.');
-          setLoading(false);
-        }
+        if (!mounted) return;
+        setError(err.message || 'Could not load forecast data.');
+        setLoading(false);
       });
-
     return () => {
-      isMounted = false;
+      mounted = false;
     };
-  }, []);
+  }, [data]);
 
-  // Fetch detail when selectedWardId changes
   useEffect(() => {
     if (!selectedWardId) {
       setWardDetail(null);
-      return;
+      return undefined;
     }
-
     if (wardDetailCache[selectedWardId]) {
       setWardDetail(wardDetailCache[selectedWardId]);
-      return;
+      setWardError(null);
+      return undefined;
     }
-
-    let isMounted = true;
+    let mounted = true;
     setWardLoading(true);
     setWardError(null);
-
     getWard(selectedWardId)
       .then((detail) => {
-        if (!isMounted) return;
+        if (!mounted) return;
         wardDetailCache[selectedWardId] = detail;
         setWardDetail(detail);
         setWardLoading(false);
       })
       .catch((err) => {
-        if (!isMounted) return;
+        if (!mounted) return;
         setWardError(err.message || 'Could not load ward detail.');
         setWardLoading(false);
       });
-
     return () => {
-      isMounted = false;
+      mounted = false;
     };
   }, [selectedWardId]);
 
+  // Bring the detail panel into view when a ward is picked
+  useEffect(() => {
+    if (selectedWardId && detailRef.current) {
+      detailRef.current.scrollIntoView({
+        behavior: reduced ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
+    }
+  }, [selectedWardId, reduced]);
+
+  const sortedRows = useMemo(() => {
+    if (!data) return [];
+    const q = search.trim().toLowerCase();
+    const minIndex = CATEGORY_ORDER.indexOf(minLevel);
+    const rows = data.rows.filter((row) => {
+      if (q) {
+        const hit =
+          row.ward_name.toLowerCase().includes(q) ||
+          row.ward_id.toLowerCase().includes(q) ||
+          row.zone.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      if (minLevel !== 'All') {
+        return row.days.some((d) => d && CATEGORY_ORDER.indexOf(d.category) >= minIndex);
+      }
+      return true;
+    });
+    return rows.sort((a, b) =>
+      sortBy === 'score'
+        ? (b.days[0]?.risk_score || 0) - (a.days[0]?.risk_score || 0)
+        : a.ward_name.localeCompare(b.ward_name),
+    );
+  }, [data, search, minLevel, sortBy]);
+
   if (loading) {
     return (
-      <div className="py-8 text-xs text-slate">
-        Loading 5-day forecast grid...
+      <div aria-busy="true">
+        <PageHeader title="Forecast" subtitle="Five-day ward-level risk across Ahmedabad." />
+        <Skeleton className="mb-4 h-14 w-full !rounded-panel" />
+        <Skeleton className="h-[520px] w-full !rounded-panel" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="py-8 text-xs text-risk-extreme">
-        {error}
+      <div className="panel p-6 text-sm" role="alert">
+        <div className="font-medium text-ink">The forecast grid could not load.</div>
+        <div className="mt-1 text-slate">{error}</div>
       </div>
     );
   }
 
   if (!data || !data.rows || data.rows.length === 0) {
-    return (
-      <div className="py-8 text-xs text-slate">
-        No forecast data available.
-      </div>
-    );
+    return <div className="panel p-6 text-sm text-slate">No forecast data is available yet.</div>;
   }
 
-  // Filter rows
-  const filteredRows = data.rows.filter((row) => {
-    // 1. Search text filter
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      const matchName = row.ward_name.toLowerCase().includes(q);
-      const matchId = row.ward_id.toLowerCase().includes(q);
-      const matchZone = row.zone.toLowerCase().includes(q);
-      if (!matchName && !matchId && !matchZone) return false;
-    }
-
-    // 2. Minimum level filter
-    if (minLevel !== 'All') {
-      const minIndex = CATEGORY_ORDER.indexOf(minLevel);
-      const hasMinLevel = row.days.some((d) => {
-        if (!d) return false;
-        const catIndex = CATEGORY_ORDER.indexOf(d.category);
-        return catIndex >= minIndex;
-      });
-      if (!hasMinLevel) return false;
-    }
-
-    return true;
-  });
-
-  // Sort rows
-  const sortedRows = [...filteredRows].sort((a, b) => {
-    if (sortBy === 'ward') {
-      return a.ward_name.localeCompare(b.ward_name);
-    }
-    if (sortBy === 'score') {
-      const scoreA = a.days[0]?.risk_score || 0;
-      const scoreB = b.days[0]?.risk_score || 0;
-      return scoreB - scoreA;
-    }
-    return 0;
-  });
-
-  // Chart data for selected ward
   const chartData = (wardDetail?.forecast || []).map((f, idx) => ({
     lead_days: f.lead_days !== undefined ? f.lead_days : idx,
     date: f.date,
@@ -205,68 +190,66 @@ export default function ForecastPage() {
     risk_score: Math.round(f.risk_score),
     category: f.category,
   }));
+  const today = wardDetail?.forecast?.[0];
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-ink">Forecast</h1>
-        <p className="text-xs text-slate mt-0.5">
-          5-day ward-level risk categories and scores across Ahmedabad.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        title="Forecast"
+        subtitle="Five-day risk level and score for every ward. Select a row for its trend."
+      />
 
-      {/* Filter Row */}
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="text"
-          placeholder="Search by ward name..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="px-3 py-1.5 bg-paper border border-river rounded-control text-xs text-ink placeholder:text-slate w-64"
-        />
-
-        <select
+      {/* Filters */}
+      <div className="panel mb-4 flex flex-wrap items-center gap-3 p-3">
+        <div className="relative">
+          <Search
+            size={15}
+            strokeWidth={1.75}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate"
+          />
+          <input
+            type="text"
+            placeholder="Search ward, zone or number"
+            aria-label="Search wards"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="field w-64 !pl-9"
+          />
+        </div>
+        <SlidingTabs
+          tabs={LEVEL_TABS}
           value={minLevel}
-          onChange={(e) => setMinLevel(e.target.value)}
-          className="px-3 py-1.5 bg-paper border border-river rounded-control text-xs text-ink cursor-pointer"
-        >
-          <option value="All">Minimum level: All</option>
-          <option value="Low">Minimum level: Low</option>
-          <option value="Moderate">Minimum level: Moderate</option>
-          <option value="High">Minimum level: High</option>
-          <option value="Extreme">Minimum level: Extreme</option>
-        </select>
-
-        <select
+          onChange={setMinLevel}
+          ariaLabel="Minimum level on any day"
+          size="sm"
+        />
+        <SlidingTabs
+          tabs={SORT_TABS}
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value)}
-          className="px-3 py-1.5 bg-paper border border-river rounded-control text-xs text-ink cursor-pointer"
-        >
-          <option value="ward">Sort: Ward name</option>
-          <option value="score">Sort: Day 0 score</option>
-        </select>
-
-        <span className="text-xs text-slate ml-auto">
-          <span className="tabular-nums">{sortedRows.length}</span> of{' '}
+          onChange={setSortBy}
+          ariaLabel="Sort order"
+          size="sm"
+        />
+        <span className="ml-auto text-xs text-slate">
+          <span className="tabular-nums text-ink">{sortedRows.length}</span> of{' '}
           <span className="tabular-nums">{data.rows.length}</span> wards
         </span>
       </div>
 
-      {/* Ward by Day Grid (48 rows x 5 columns) with sticky header and sticky first column */}
-      <div className="border border-river bg-paper overflow-auto max-h-[580px]">
-        <table className="w-full border-collapse">
+      {/* Grid */}
+      <div className="panel max-h-[620px] overflow-auto">
+        <table className="w-full border-separate border-spacing-0">
           <thead>
             <tr>
-              <th className="sticky top-0 left-0 z-30 bg-paper p-3 text-left font-normal text-xs text-slate border-b border-r border-river min-w-[200px]">
+              <th className="sticky left-0 top-0 z-30 min-w-[210px] border-b border-r border-river bg-panel p-3 text-left text-xs font-normal text-slate">
                 Ward and zone
               </th>
-              {data.dates.map((dateStr, idx) => (
+              {data.dates.map((d, i) => (
                 <th
-                  key={idx}
-                  className="sticky top-0 z-20 bg-paper p-3 text-left font-normal text-xs text-slate border-b border-r border-river min-w-[130px] last:border-r-0"
+                  key={d || i}
+                  className="sticky top-0 z-20 min-w-[132px] border-b border-river bg-panel p-3 text-left text-xs font-normal text-slate"
                 >
-                  <span className="tabular-nums">{formatDate(dateStr)}</span>
+                  <span className="tabular-nums">{i === 0 ? 'Today, ' : ''}{formatDate(d)}</span>
                 </th>
               ))}
             </tr>
@@ -274,11 +257,8 @@ export default function ForecastPage() {
           <tbody>
             {sortedRows.length === 0 ? (
               <tr>
-                <td
-                  colSpan={data.dates.length + 1}
-                  className="p-8 text-left text-xs text-slate"
-                >
-                  No wards match the current filter criteria.
+                <td colSpan={data.dates.length + 1} className="p-8 text-sm text-slate">
+                  No wards match these filters. Clear the search or choose a lower level.
                 </td>
               </tr>
             ) : (
@@ -288,53 +268,56 @@ export default function ForecastPage() {
                   <tr
                     key={row.ward_id}
                     onClick={() => setSelectedWardId(row.ward_id)}
-                    className={`cursor-pointer transition-none ${
-                      isSelected ? 'ring-2 ring-ink ring-inset' : ''
-                    }`}
+                    className="group cursor-pointer"
                   >
-                    {/* Sticky first column: Ward name and Zone */}
-                    <td className="sticky left-0 z-10 bg-paper p-3 border-b border-r border-river min-w-[200px] text-left">
-                      <div className="font-medium text-sm text-ink">
-                        {row.ward_name}
-                      </div>
-                      <div className="text-xs text-slate mt-0.5">
-                        {row.zone} zone, ward{' '}
-                        <span className="tabular-nums">{row.ward_id}</span>
+                    <td
+                      className={`sticky left-0 z-10 min-w-[210px] border-b border-r border-river p-3 text-left transition-colors duration-150 ${
+                        isSelected ? 'bg-raise' : 'bg-panel group-hover:bg-raise'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`h-5 w-[3px] rounded-full bg-ink transition-opacity duration-200 ${
+                            isSelected ? 'opacity-100' : 'opacity-0'
+                          }`}
+                        />
+                        <div>
+                          <div className="text-sm font-medium text-ink">{row.ward_name}</div>
+                          <div className="mt-0.5 text-xs text-slate">
+                            {row.zone} zone, ward <span className="tabular-nums">{row.ward_id}</span>
+                          </div>
+                        </div>
                       </div>
                     </td>
-
-                    {/* 5 columns: Square cells with flat category fill */}
                     {row.days.map((cell, idx) => {
                       if (!cell) {
-                        return (
-                          <td
-                            key={idx}
-                            className="p-0 border-b border-r border-river h-16 min-w-[130px] bg-paper last:border-r-0"
-                          />
-                        );
+                        return <td key={idx} className="h-[68px] border-b border-river" />;
                       }
-
-                      const isDark =
-                        cell.category === 'High' || cell.category === 'Extreme';
-                      const textColor = isDark ? 'text-paper' : 'text-ink';
-                      const bgColor =
-                        CATEGORY_COLORS[cell.category] || '#BFD8D2';
-
+                      const color = CATEGORY_COLORS[cell.category] || CATEGORY_COLORS.Low;
                       return (
                         <td
                           key={idx}
-                          style={{ backgroundColor: bgColor }}
-                          className="p-0 border-b border-r border-river h-16 min-w-[130px] last:border-r-0"
+                          className="h-[68px] border-b border-river p-1.5 transition-colors duration-150 group-hover:bg-raise/60"
                         >
                           <div
-                            className={`flex flex-col items-center justify-center h-full w-full p-2 select-none ${textColor}`}
+                            className="relative flex h-full w-full flex-col justify-center overflow-hidden rounded-[8px] px-3"
+                            style={{
+                              backgroundColor: hexA(color, cell.category === 'Extreme' ? 0.26 : 0.17),
+                              boxShadow: `inset 3px 0 0 ${color}`,
+                            }}
                           >
-                            <span className="font-heading font-semibold text-base tabular-nums leading-tight">
+                            <span className="font-heading text-lg font-semibold leading-none tabular-nums text-ink">
                               {Math.round(cell.risk_score)}
                             </span>
-                            <span className="text-[11px] leading-tight mt-0.5 opacity-90">
-                              {cell.category}
-                            </span>
+                            <span className="mt-1 text-[11px] text-slate">{cell.category}</span>
+                            <span
+                              aria-hidden="true"
+                              className="absolute bottom-0 left-0 h-[3px] rounded-r-full"
+                              style={{
+                                width: `${Math.min(100, cell.risk_score)}%`,
+                                backgroundColor: color,
+                              }}
+                            />
                           </div>
                         </td>
                       );
@@ -347,143 +330,119 @@ export default function ForecastPage() {
         </table>
       </div>
 
-      {/* Selected Ward Detail Chart (Below the grid) */}
+      {/* Ward trend */}
       {selectedWardId && (
-        <div className="border border-river p-6 space-y-4">
-          <div className="flex items-start justify-between">
+        <section ref={detailRef} className="panel slide-down mt-6 p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span className="text-xs text-slate block">
-                Ward detail for 5-day horizon
-              </span>
-              <h2 className="font-heading text-lg font-bold text-ink">
+              <div className="text-xs text-slate">Five-day trend</div>
+              <h2 className="font-heading text-2xl font-semibold text-ink">
                 {wardDetail?.ward_name || `Ward ${selectedWardId}`}
               </h2>
               {wardDetail?.zone && (
-                <div className="text-xs text-slate mt-0.5">
-                  {wardDetail.zone} zone, ward{' '}
-                  <span className="tabular-nums">{selectedWardId}</span>
+                <div className="mt-0.5 text-xs text-slate">
+                  {wardDetail.zone} zone, ward <span className="tabular-nums">{selectedWardId}</span>
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => setSelectedWardId(null)}
-              className="text-xs text-slate hover:text-ink hover:underline"
-            >
-              Hide chart
+            <button type="button" onClick={() => setSelectedWardId(null)} className="btn btn-quiet">
+              Hide trend
             </button>
           </div>
 
-          {wardLoading && (
-            <div className="py-4 text-xs text-slate">
-              Loading ward forecast chart...
-            </div>
-          )}
-
+          {wardLoading && <Skeleton className="mt-5 h-52 w-full" />}
           {wardError && (
-            <div className="py-4 text-xs text-risk-extreme">
+            <div className="mt-5 rounded-control border border-risk-extreme/50 bg-risk-extreme/10 p-3 text-xs text-ink" role="alert">
               {wardError}
             </div>
           )}
 
           {!wardLoading && !wardError && wardDetail && (
-            <div className="space-y-4">
-              <div className="h-44 w-full">
+            <div className="mt-4">
+              <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={chartData}
-                    margin={{ top: 20, right: 10, left: -24, bottom: 0 }}
-                  >
+                  <AreaChart data={chartData} margin={{ top: 16, right: 16, left: -16, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={colors.ink} stopOpacity={0.28} />
+                        <stop offset="100%" stopColor={colors.ink} stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
                     <XAxis
                       dataKey="shortDay"
                       tickLine={false}
-                      axisLine={{ stroke: '#C9D6DB' }}
-                      tick={{ fill: '#5E7079', fontSize: 11 }}
+                      axisLine={{ stroke: colors.river }}
+                      tick={{ fill: colors.slate, fontSize: 12 }}
                     />
                     <YAxis
                       domain={[0, 100]}
-                      ticks={[0, 50, 75, 100]}
+                      ticks={[0, 25, 50, 75, 100]}
                       tickLine={false}
                       axisLine={false}
-                      tick={{ fill: '#5E7079', fontSize: 10 }}
+                      tick={{ fill: colors.slate, fontSize: 11 }}
                     />
-                    <ReferenceLine
-                      y={50}
-                      stroke="#C9D6DB"
-                      strokeDasharray="2 2"
-                      label={{
-                        value: 'High',
-                        fill: '#5E7079',
-                        fontSize: 10,
-                        position: 'insideTopLeft',
+                    {[25, 50, 75].map((y) => (
+                      <ReferenceLine key={y} y={y} stroke={colors.river} strokeDasharray="3 4" />
+                    ))}
+                    <Tooltip content={<TrendTooltip />} cursor={{ stroke: colors.slate, strokeOpacity: 0.4 }} />
+                    <Area
+                      type="monotone"
+                      dataKey="risk_score"
+                      stroke={colors.ink}
+                      strokeWidth={2}
+                      fill="url(#trendFill)"
+                      animationDuration={900}
+                      dot={(props) => {
+                        const { cx, cy, payload, index } = props;
+                        if (cx == null || cy == null) return null;
+                        return (
+                          <circle
+                            key={`dot-${index}`}
+                            cx={cx}
+                            cy={cy}
+                            r={6}
+                            fill={CATEGORY_COLORS[payload.category]}
+                            stroke={colors.panel}
+                            strokeWidth={2.5}
+                          />
+                        );
                       }}
+                      activeDot={{ r: 8, strokeWidth: 0 }}
                     />
-                    <ReferenceLine
-                      y={75}
-                      stroke="#C9D6DB"
-                      strokeDasharray="2 2"
-                      label={{
-                        value: 'Extreme',
-                        fill: '#5E7079',
-                        fontSize: 10,
-                        position: 'insideTopLeft',
-                      }}
-                    />
-                    <Bar dataKey="risk_score">
-                      <LabelList
-                        dataKey="risk_score"
-                        position="top"
-                        fill="#22303A"
-                        fontSize={11}
-                        className="tabular-nums"
-                      />
-                      {chartData.map((entry, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={CATEGORY_COLORS[entry.category] || '#BFD8D2'}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
+                  </AreaChart>
                 </ResponsiveContainer>
               </div>
 
-              {/* Quick summary metrics */}
-              {wardDetail.forecast?.[0] && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-river text-xs">
-                  <div>
-                    <span className="text-slate block">Today feels-like</span>
-                    <span className="text-ink font-medium tabular-nums">
-                      {wardDetail.forecast[0].utci_max.toFixed(1)} °C
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate block">Today max temp</span>
-                    <span className="text-ink font-medium tabular-nums">
-                      {wardDetail.forecast[0].tmax.toFixed(1)} °C
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate block">WBGT</span>
-                    <span className="text-ink font-medium tabular-nums">
-                      {wardDetail.forecast[0].wbgt_max.toFixed(1)} °C
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate block">Excess deaths est.</span>
-                    <span className="text-ink font-medium tabular-nums">
-                      {wardDetail.forecast[0].excess_deaths_est?.low}–
-                      {wardDetail.forecast[0].excess_deaths_est?.high}{' '}
-                      <span className="text-slate font-normal">(indicative)</span>
-                    </span>
-                  </div>
+              {today && (
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-river pt-4 sm:grid-cols-4">
+                  {[
+                    ['Today feels like', `${fmt(today.utci_max)} °C`],
+                    ['Today max temperature', `${fmt(today.tmax)} °C`],
+                    ['WBGT', `${fmt(today.wbgt_max)} °C`],
+                    [
+                      'Excess deaths estimate',
+                      `${today.excess_deaths_est?.low ?? '–'}–${today.excess_deaths_est?.high ?? '–'}`,
+                    ],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <div className="text-xs text-slate">{label}</div>
+                      <div className="mt-0.5 font-heading text-lg font-semibold tabular-nums text-ink">
+                        {value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {today && (
+                <div className="mt-3 flex items-center gap-2 text-xs text-slate">
+                  Today: <RiskBadge category={today.category} />
+                  <span>Estimates are indicative only.</span>
                 </div>
               )}
             </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   );
 }
-

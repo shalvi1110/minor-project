@@ -1,9 +1,110 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { whatIf } from '../api/client';
-import {
-  AHMEDABAD_WARDS,
-  CATEGORY_COLORS,
-} from '../lib/risk';
+import { AHMEDABAD_WARDS, heatColor, fmt } from '../lib/risk';
+import PageHeader from '../components/PageHeader';
+import RiskGauge from '../components/RiskGauge';
+import RiskBadge from '../components/RiskBadge';
+import AnimatedNumber from '../components/AnimatedNumber';
+import Skeleton from '../components/Skeleton';
+
+const PRESETS = [
+  { label: 'Mild day', temperature: 32, humidity: 40, wind: 4, solar: 500 },
+  { label: 'Hot and dry', temperature: 42, humidity: 20, wind: 3, solar: 900 },
+  { label: 'Hot and humid', temperature: 38, humidity: 65, wind: 1.5, solar: 700 },
+  { label: 'Heatwave day', temperature: 46, humidity: 22, wind: 2, solar: 1000 },
+];
+
+function Slider({ id, label, unit, min, max, step, value, onChange, accent }) {
+  const [draft, setDraft] = useState(null);
+  const pct = ((value - min) / (max - min)) * 100;
+
+  const handleDraft = (raw) => {
+    setDraft(raw);
+    const n = parseFloat(raw);
+    if (!Number.isNaN(n) && n >= min && n <= max) onChange(n);
+  };
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <label htmlFor={id} className="text-sm text-ink">
+          {label}
+        </label>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="number"
+            aria-label={`${label} value`}
+            min={min}
+            max={max}
+            step={step}
+            value={draft ?? value}
+            onChange={(e) => handleDraft(e.target.value)}
+            onBlur={() => setDraft(null)}
+            className="field w-[84px] !py-1 text-right tabular-nums"
+          />
+          <span className="w-10 text-xs text-slate">{unit}</span>
+        </div>
+      </div>
+      <input
+        id={id}
+        type="range"
+        className="slider"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        style={{ '--pct': `${pct}%`, ...(accent ? { '--fill': accent } : {}) }}
+      />
+      <div className="mt-1.5 flex justify-between text-[11px] tabular-nums text-slate">
+        <span>
+          {min} {unit}
+        </span>
+        <span>
+          {max} {unit}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Metric({ label, value, note }) {
+  return (
+    <div className="rounded-control border border-river bg-raise/70 px-4 py-3">
+      <div className="text-xs text-slate">{label}</div>
+      <div className="mt-0.5 font-heading text-xl font-semibold tabular-nums text-ink">{value}</div>
+      {note && <div className="text-[11px] text-slate">{note}</div>}
+    </div>
+  );
+}
+
+function FactorBars({ factors }) {
+  const maxImpact = Math.max(...factors.map((f) => Math.abs(f.impact)), 1);
+  return (
+    <div className="space-y-3.5">
+      {factors.map((factor, i) => {
+        const pct = Math.min(100, Math.max(8, (Math.abs(factor.impact) / maxImpact) * 100));
+        return (
+          <div key={factor.label || i} className="text-xs">
+            <div className="mb-1.5 flex justify-between gap-3">
+              <span className="text-ink">{factor.label}</span>
+              <span className="tabular-nums text-slate">
+                {factor.impact > 0 ? '+' : ''}
+                {factor.impact.toFixed(2)}
+              </span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-river/60">
+              <div
+                className="grow-x h-full rounded-full bg-ink transition-[width] duration-500 ease-emphasized"
+                style={{ '--i': i, width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function WhatIfPage() {
   const [wardId, setWardId] = useState('01');
@@ -16,23 +117,16 @@ export default function WhatIfPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
-  // Comparison state
   const [comparing, setComparing] = useState(false);
   const [comparisonData, setComparisonData] = useState(null);
   const [compareLoading, setCompareLoading] = useState(false);
 
-  const debounceTimerRef = useRef(null);
-
-  // Debounced simulation
+  // Debounced simulation; stale responses are ignored
   useEffect(() => {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-
-    debounceTimerRef.current = setTimeout(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
       setLoading(true);
       setError(null);
-
       whatIf({
         ward_id: wardId,
         temperature: parseFloat(temperature),
@@ -41,44 +135,36 @@ export default function WhatIfPage() {
         solar_radiation: parseFloat(solar),
       })
         .then((res) => {
+          if (cancelled) return;
           setResult(res);
           setLoading(false);
         })
         .catch((err) => {
+          if (cancelled) return;
           setError(err.message || 'Simulation request failed.');
           setLoading(false);
         });
     }, 300);
-
     return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
+      cancelled = true;
+      clearTimeout(timer);
     };
   }, [wardId, temperature, humidity, wind, solar]);
 
-  // Handle Preset Comparison: 40 °C at 20% vs 70% humidity
   const handleComparePreset = async () => {
     setCompareLoading(true);
     setError(null);
     try {
+      const base = {
+        ward_id: wardId,
+        temperature: 40,
+        wind_speed: parseFloat(wind),
+        solar_radiation: parseFloat(solar),
+      };
       const [res20, res70] = await Promise.all([
-        whatIf({
-          ward_id: wardId,
-          temperature: 40,
-          humidity: 20,
-          wind_speed: parseFloat(wind),
-          solar_radiation: parseFloat(solar),
-        }),
-        whatIf({
-          ward_id: wardId,
-          temperature: 40,
-          humidity: 70,
-          wind_speed: parseFloat(wind),
-          solar_radiation: parseFloat(solar),
-        }),
+        whatIf({ ...base, humidity: 20 }),
+        whatIf({ ...base, humidity: 70 }),
       ]);
-
       setComparisonData({ res20, res70 });
       setComparing(true);
     } catch (err) {
@@ -88,438 +174,230 @@ export default function WhatIfPage() {
     }
   };
 
-  const selectedWardObj =
-    AHMEDABAD_WARDS.find((w) => w.id === wardId) || AHMEDABAD_WARDS[0];
+  const applyPreset = (p) => {
+    setTemperature(p.temperature);
+    setHumidity(p.humidity);
+    setWind(p.wind);
+    setSolar(p.solar);
+  };
 
+  const selectedWard = AHMEDABAD_WARDS.find((w) => w.id === wardId) || AHMEDABAD_WARDS[0];
   const factors = (result?.top_factors || []).slice(0, 3);
-  const maxImpact = Math.max(
-    ...factors.map((f) => Math.abs(f.impact)),
-    1,
-  );
+
+  const compareRows = [
+    { label: 'Feels like (UTCI)', get: (r) => `${fmt(r.utci_max)} °C` },
+    { label: 'WBGT', get: (r) => `${fmt(r.wbgt_max)} °C` },
+    { label: 'Heat index', get: (r) => `${fmt(r.hi_max)} °C` },
+    {
+      label: 'Excess deaths range',
+      get: (r) => `${r.excess_deaths_est?.low ?? '–'}–${r.excess_deaths_est?.high ?? '–'} (indicative)`,
+    },
+  ];
 
   return (
-    <div className="space-y-10 max-w-4xl">
-      {/* Page Header */}
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-ink">What-if</h1>
-        <p className="text-xs text-slate mt-0.5">
-          Simulate hypothetical extreme weather conditions for any ward.
-        </p>
-      </div>
-
-      {error && (
-        <div className="p-3 border border-river text-xs text-risk-extreme bg-paper">
-          {error}
-        </div>
-      )}
-
-      {/* Ward Selector & Compare Preset Button */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-river">
-        <div className="flex items-center gap-3">
+    <div>
+      <PageHeader
+        title="What-if"
+        subtitle="Change the weather and watch a ward's risk respond. Nothing here is saved or sent."
+      >
+        <div className="flex items-center gap-2.5">
           <label htmlFor="ward-select" className="text-xs text-slate">
-            Select ward
+            Ward
           </label>
           <select
             id="ward-select"
             value={wardId}
             onChange={(e) => setWardId(e.target.value)}
-            className="px-3 py-1.5 bg-paper border border-river rounded-control text-xs text-ink cursor-pointer"
+            className="field max-w-[260px]"
           >
             {AHMEDABAD_WARDS.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.id} - {w.name} ({w.zone} zone)
+                {w.id} {w.name} ({w.zone})
               </option>
             ))}
           </select>
         </div>
+      </PageHeader>
 
-        <button
-          type="button"
-          onClick={handleComparePreset}
-          disabled={compareLoading}
-          className="py-1.5 px-3 bg-paper border border-river text-ink text-xs font-medium rounded-control hover:bg-river/30 disabled:opacity-50 transition-none"
+      {error && (
+        <div
+          role="alert"
+          className="slide-down mb-6 rounded-control border border-risk-extreme/50 bg-risk-extreme/10 p-3 text-xs text-ink"
         >
-          {compareLoading
-            ? 'Running comparison...'
-            : 'Compare 40 °C at 20% vs 70% humidity'}
-        </button>
-      </div>
+          {error}
+        </div>
+      )}
 
-      {/* Main Grid: Controls on Left, Live Output on Right */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-        {/* Left Column: Sliders with Number Inputs */}
-        <div className="space-y-6">
-          <h2 className="font-heading text-sm font-semibold text-ink">
-            Weather parameters
-          </h2>
-
-          {/* Temperature */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="temp-slider" className="text-slate">
-                Max temperature (°C)
-              </label>
-              <input
-                type="number"
-                min={20}
-                max={50}
-                step={0.5}
-                value={temperature}
-                onChange={(e) =>
-                  setTemperature(
-                    Math.max(20, Math.min(50, parseFloat(e.target.value) || 20)),
-                  )
-                }
-                className="w-16 px-2 py-1 bg-paper border border-river rounded-control text-xs text-right tabular-nums text-ink"
-              />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        {/* Controls */}
+        <section className="panel p-6 md:p-7">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-heading text-lg font-semibold text-ink">Weather</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  className="btn btn-secondary !px-3 !py-1 !text-xs"
+                >
+                  {p.label}
+                </button>
+              ))}
             </div>
-            <input
+          </div>
+
+          <div className="space-y-8">
+            <Slider
               id="temp-slider"
-              type="range"
+              label="Max temperature"
+              unit="°C"
               min={20}
               max={50}
               step={0.5}
               value={temperature}
-              onChange={(e) => setTemperature(parseFloat(e.target.value))}
-              className="w-full accent-ink cursor-pointer"
+              onChange={setTemperature}
+              accent={heatColor((temperature - 20) / 30)}
             />
-            <div className="flex justify-between text-[10px] text-slate tabular-nums">
-              <span>20 °C</span>
-              <span>35 °C</span>
-              <span>50 °C</span>
-            </div>
-          </div>
-
-          {/* Humidity */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="hum-slider" className="text-slate">
-                Relative humidity (%)
-              </label>
-              <input
-                type="number"
-                min={5}
-                max={100}
-                step={1}
-                value={humidity}
-                onChange={(e) =>
-                  setHumidity(
-                    Math.max(5, Math.min(100, parseFloat(e.target.value) || 5)),
-                  )
-                }
-                className="w-16 px-2 py-1 bg-paper border border-river rounded-control text-xs text-right tabular-nums text-ink"
-              />
-            </div>
-            <input
-              id="hum-slider"
-              type="range"
+            <Slider
+              id="humidity-slider"
+              label="Relative humidity"
+              unit="%"
               min={5}
               max={100}
               step={1}
               value={humidity}
-              onChange={(e) => setHumidity(parseFloat(e.target.value))}
-              className="w-full accent-ink cursor-pointer"
+              onChange={setHumidity}
             />
-            <div className="flex justify-between text-[10px] text-slate tabular-nums">
-              <span>5%</span>
-              <span>50%</span>
-              <span>100%</span>
-            </div>
-          </div>
-
-          {/* Wind Speed */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="wind-slider" className="text-slate">
-                Wind speed (m/s)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={10}
-                step={0.1}
-                value={wind}
-                onChange={(e) =>
-                  setWind(
-                    Math.max(0, Math.min(10, parseFloat(e.target.value) || 0)),
-                  )
-                }
-                className="w-16 px-2 py-1 bg-paper border border-river rounded-control text-xs text-right tabular-nums text-ink"
-              />
-            </div>
-            <input
+            <Slider
               id="wind-slider"
-              type="range"
+              label="Wind speed"
+              unit="m/s"
               min={0}
               max={10}
               step={0.1}
               value={wind}
-              onChange={(e) => setWind(parseFloat(e.target.value))}
-              className="w-full accent-ink cursor-pointer"
+              onChange={setWind}
             />
-            <div className="flex justify-between text-[10px] text-slate tabular-nums">
-              <span>0 m/s</span>
-              <span>5 m/s</span>
-              <span>10 m/s</span>
-            </div>
-          </div>
-
-          {/* Solar Radiation */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="solar-slider" className="text-slate">
-                Solar radiation (W/m²)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={1200}
-                step={10}
-                value={solar}
-                onChange={(e) =>
-                  setSolar(
-                    Math.max(
-                      0,
-                      Math.min(1200, parseFloat(e.target.value) || 0),
-                    ),
-                  )
-                }
-                className="w-16 px-2 py-1 bg-paper border border-river rounded-control text-xs text-right tabular-nums text-ink"
-              />
-            </div>
-            <input
+            <Slider
               id="solar-slider"
-              type="range"
+              label="Solar radiation"
+              unit="W/m²"
               min={0}
               max={1200}
               step={10}
               value={solar}
-              onChange={(e) => setSolar(parseFloat(e.target.value))}
-              className="w-full accent-ink cursor-pointer"
+              onChange={setSolar}
             />
-            <div className="flex justify-between text-[10px] text-slate tabular-nums">
-              <span>0 W/m²</span>
-              <span>600 W/m²</span>
-              <span>1200 W/m²</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Live Output */}
-        <div className="border border-river p-6 space-y-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs text-slate block">Simulation result</span>
-              <h2 className="font-heading text-lg font-bold text-ink">
-                {selectedWardObj.name}
-              </h2>
-              <span className="text-xs text-slate">
-                {selectedWardObj.zone} zone, ward{' '}
-                <span className="tabular-nums">{selectedWardObj.id}</span>
-              </span>
-            </div>
-            {loading && (
-              <span className="text-xs text-slate">Simulating...</span>
-            )}
           </div>
 
-          {result && (
-            <div className="space-y-6">
-              {/* Large Score & Level */}
-              <div className="flex items-baseline gap-3 pt-2">
-                <span className="font-heading text-4xl font-bold tabular-nums text-ink">
-                  {Math.round(result.risk_score)}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className="inline-block w-3 h-3 shrink-0"
-                    style={{
-                      backgroundColor:
-                        CATEGORY_COLORS[result.category] || '#BFD8D2',
-                    }}
-                  />
-                  <span className="text-sm font-medium text-ink">
-                    {result.category}
-                  </span>
-                </div>
-              </div>
-
-              {/* Two-Column List of Thermal Indicators */}
-              <div className="space-y-1.5 text-xs pt-4 border-t border-river">
-                <div className="flex justify-between py-1 border-b border-river">
-                  <span className="text-slate">Feels-like (UTCI)</span>
-                  <span className="text-ink tabular-nums font-medium">
-                    {result.utci_max.toFixed(1)} °C
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-river">
-                  <span className="text-slate">WBGT</span>
-                  <span className="text-ink tabular-nums font-medium">
-                    {result.wbgt_max.toFixed(1)} °C
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-river">
-                  <span className="text-slate">Heat Index</span>
-                  <span className="text-ink tabular-nums font-medium">
-                    {result.hi_max.toFixed(1)} °C
-                  </span>
-                </div>
-                <div className="flex justify-between py-1">
-                  <span className="text-slate">Excess deaths estimate</span>
-                  <span className="text-ink tabular-nums font-medium">
-                    {result.excess_deaths_est?.low}–
-                    {result.excess_deaths_est?.high}{' '}
-                    <span className="text-slate font-normal text-[11px]">
-                      (indicative only)
-                    </span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Top Factors */}
-              <div className="pt-4 border-t border-river space-y-3">
-                <h3 className="text-xs font-semibold text-ink">Top factors</h3>
-                <div className="space-y-2.5">
-                  {factors.map((factor, i) => {
-                    const pct = Math.min(
-                      100,
-                      Math.max(8, (Math.abs(factor.impact) / maxImpact) * 100),
-                    );
-                    return (
-                      <div key={i} className="text-xs">
-                        <div className="flex justify-between text-slate mb-1">
-                          <span className="text-ink">{factor.label}</span>
-                          <span className="tabular-nums">
-                            {factor.impact > 0 ? '+' : ''}
-                            {factor.impact.toFixed(2)}
-                          </span>
-                        </div>
-                        <div className="w-full bg-river/40 h-2">
-                          <div
-                            className="bg-ink h-2"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Side-by-Side Comparison Section */}
-      {comparing && comparisonData && (
-        <section className="pt-8 border-t border-river space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-heading text-base font-semibold text-ink">
-              Humidity comparison at 40 °C ({selectedWardObj.name})
-            </h2>
+          <div className="mt-8 border-t border-river pt-5">
             <button
               type="button"
-              onClick={() => setComparing(false)}
-              className="text-xs text-slate hover:text-ink hover:underline"
+              onClick={handleComparePreset}
+              disabled={compareLoading}
+              className="btn btn-secondary w-full"
             >
+              {compareLoading ? 'Running comparison...' : 'Compare 40 °C at 20% vs 70% humidity'}
+            </button>
+          </div>
+        </section>
+
+        {/* Result */}
+        <section className="panel relative overflow-hidden p-6 md:p-7" aria-live="polite">
+          {loading && <div className="progress-line" />}
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-xs text-slate">Simulated risk</div>
+              <h2 className="font-heading text-2xl font-semibold text-ink">{selectedWard.name}</h2>
+              <div className="mt-0.5 text-xs text-slate">
+                {selectedWard.zone} zone, ward <span className="tabular-nums">{selectedWard.id}</span>
+              </div>
+            </div>
+            {result && <RiskBadge category={result.category} />}
+          </div>
+
+          {!result ? (
+            <div className="mt-6 space-y-4" aria-busy="true">
+              <div className="flex justify-center">
+                <Skeleton className="h-[220px] w-[220px] !rounded-full" />
+              </div>
+              <Skeleton className="h-20 w-full" />
+            </div>
+          ) : (
+            <div className="mt-2">
+              <div className="flex justify-center py-2">
+                <RiskGauge score={result.risk_score} category={result.category} size={236} />
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <Metric label="Feels like (UTCI)" value={`${fmt(result.utci_max)} °C`} />
+                <Metric label="WBGT" value={`${fmt(result.wbgt_max)} °C`} />
+                <Metric label="Heat index" value={`${fmt(result.hi_max)} °C`} />
+                <Metric
+                  label="Excess deaths estimate"
+                  value={`${result.excess_deaths_est?.low ?? '–'}–${result.excess_deaths_est?.high ?? '–'}`}
+                  note="Indicative only"
+                />
+              </div>
+
+              {factors.length > 0 && (
+                <div className="mt-6 border-t border-river pt-5">
+                  <h3 className="mb-3.5 font-heading text-sm font-semibold text-ink">Top factors</h3>
+                  <FactorBars factors={factors} />
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Comparison */}
+      {comparing && comparisonData && (
+        <section className="rise panel mt-6 p-6 md:p-7">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <h2 className="font-heading text-lg font-semibold text-ink">
+              Humidity comparison at 40 °C, {selectedWard.name}
+            </h2>
+            <button type="button" onClick={() => setComparing(false)} className="btn btn-quiet">
               Close comparison
             </button>
           </div>
 
-          <div className="overflow-x-auto border-t border-river">
-            <table className="w-full border-collapse text-left">
+          <div className="grid gap-6 sm:grid-cols-2">
+            {[
+              ['Scenario A', '40 °C, 20% humidity', comparisonData.res20],
+              ['Scenario B', '40 °C, 70% humidity', comparisonData.res70],
+            ].map(([name, desc, r]) => (
+              <div key={name} className="flex flex-col items-center rounded-panel border border-river bg-raise/50 p-5">
+                <div className="text-sm font-medium text-ink">{name}</div>
+                <div className="mb-3 text-xs text-slate">{desc}</div>
+                <RiskGauge score={r.risk_score} category={r.category} size={170} />
+                <div className="mt-1 text-xs text-slate">
+                  Score{' '}
+                  <AnimatedNumber value={Math.round(r.risk_score)} animateOnMount className="text-ink" />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full min-w-[480px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-river text-xs text-slate">
-                  <th className="py-2.5 font-normal w-1/3">Indicator</th>
-                  <th className="py-2.5 font-normal text-right w-1/3">
-                    Scenario A (40 °C, 20% RH)
-                  </th>
-                  <th className="py-2.5 font-normal text-right w-1/3">
-                    Scenario B (40 °C, 70% RH)
-                  </th>
+                  <th className="py-2.5 font-normal">Indicator</th>
+                  <th className="py-2.5 text-right font-normal">Scenario A</th>
+                  <th className="py-2.5 text-right font-normal">Scenario B</th>
                 </tr>
               </thead>
-              <tbody className="text-sm">
-                <tr className="border-b border-river">
-                  <td className="py-2.5 text-slate text-xs">Risk score</td>
-                  <td className="py-2.5 text-right font-medium tabular-nums">
-                    {Math.round(comparisonData.res20.risk_score)}
-                  </td>
-                  <td className="py-2.5 text-right font-medium tabular-nums">
-                    {Math.round(comparisonData.res70.risk_score)}
-                  </td>
-                </tr>
-                <tr className="border-b border-river">
-                  <td className="py-2.5 text-slate text-xs">Level</td>
-                  <td className="py-2.5 text-right font-medium">
-                    <span
-                      className="inline-block w-2.5 h-2.5 mr-1.5 align-middle"
-                      style={{
-                        backgroundColor:
-                          CATEGORY_COLORS[comparisonData.res20.category] ||
-                          '#BFD8D2',
-                      }}
-                    />
-                    {comparisonData.res20.category}
-                  </td>
-                  <td className="py-2.5 text-right font-medium">
-                    <span
-                      className="inline-block w-2.5 h-2.5 mr-1.5 align-middle"
-                      style={{
-                        backgroundColor:
-                          CATEGORY_COLORS[comparisonData.res70.category] ||
-                          '#BFD8D2',
-                      }}
-                    />
-                    {comparisonData.res70.category}
-                  </td>
-                </tr>
-                <tr className="border-b border-river">
-                  <td className="py-2.5 text-slate text-xs">Feels-like (UTCI)</td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {comparisonData.res20.utci_max.toFixed(1)} °C
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {comparisonData.res70.utci_max.toFixed(1)} °C
-                  </td>
-                </tr>
-                <tr className="border-b border-river">
-                  <td className="py-2.5 text-slate text-xs">WBGT</td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {comparisonData.res20.wbgt_max.toFixed(1)} °C
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {comparisonData.res70.wbgt_max.toFixed(1)} °C
-                  </td>
-                </tr>
-                <tr className="border-b border-river">
-                  <td className="py-2.5 text-slate text-xs">Heat Index</td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {comparisonData.res20.hi_max.toFixed(1)} °C
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {comparisonData.res70.hi_max.toFixed(1)} °C
-                  </td>
-                </tr>
-                <tr className="border-b border-river">
-                  <td className="py-2.5 text-slate text-xs">
-                    Excess deaths range
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {comparisonData.res20.excess_deaths_est?.low}–
-                    {comparisonData.res20.excess_deaths_est?.high}{' '}
-                    <span className="text-slate font-normal text-[11px]">
-                      (indicative)
-                    </span>
-                  </td>
-                  <td className="py-2.5 text-right tabular-nums">
-                    {comparisonData.res70.excess_deaths_est?.low}–
-                    {comparisonData.res70.excess_deaths_est?.high}{' '}
-                    <span className="text-slate font-normal text-[11px]">
-                      (indicative)
-                    </span>
-                  </td>
-                </tr>
+              <tbody>
+                {compareRows.map((row) => (
+                  <tr key={row.label} className="border-b border-river/70 last:border-b-0">
+                    <td className="py-3 text-xs text-slate">{row.label}</td>
+                    <td className="py-3 text-right tabular-nums text-ink">{row.get(comparisonData.res20)}</td>
+                    <td className="py-3 text-right tabular-nums text-ink">{row.get(comparisonData.res70)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -528,4 +406,3 @@ export default function WhatIfPage() {
     </div>
   );
 }
-

@@ -2,20 +2,625 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------ */
+/* Theme tokens: space-separated RGB channels so Tailwind can apply    */
+/* opacity modifiers (bg-ink/10, border-river/60 ...).                 */
+/* Dark is the default; light is switched on with data-theme="light".  */
+/* ------------------------------------------------------------------ */
+:root {
+  color-scheme: dark;
+  --ink: 231 238 242;
+  --paper: 10 17 22;
+  --panel: 16 26 33;
+  --raise: 23 36 46;
+  --river: 36 54 66;
+  --slate: 142 162 174;
+  --live: 91 191 174;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --ink: 29 42 51;
+  --paper: 238 241 240;
+  --panel: 255 255 255;
+  --raise: 246 248 247;
+  --river: 204 216 221;
+  --slate: 90 109 119;
+  --live: 31 140 124;
+}
+
 @layer base {
+  html {
+    background-color: rgb(var(--paper));
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    background-color: #F2F4F3;
-    color: #22303A;
+    background-color: rgb(var(--paper));
+    color: rgb(var(--ink));
     font-family: 'Public Sans', system-ui, sans-serif;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    letter-spacing: -0.01em;
   }
 
   :focus-visible {
-    outline: 2px solid #22303A;
+    outline: 2px solid rgb(var(--ink));
     outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: rgb(var(--ink) / 0.9);
+    color: rgb(var(--paper));
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--river)) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--river));
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
   }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+/* ------------------------------------------------------------------ */
+/* Surfaces                                                            */
+/* ------------------------------------------------------------------ */
+.panel {
+  background: rgb(var(--panel));
+  border: 1px solid rgb(var(--river));
+  border-radius: 16px;
+  transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
+.glass {
+  background: rgb(var(--panel) / 0.78);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  border: 1px solid rgb(var(--river) / 0.9);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.22);
+}
+
+[data-theme='light'] .glass {
+  box-shadow: 0 10px 30px rgb(29 42 51 / 0.12);
+}
+
+/* Hero surface: a soft heat glow whose colour is set inline via --glow */
+.hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -55%;
+  right: -12%;
+  width: 72%;
+  height: 160%;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--glow, 91 191 174) / 0.34),
+    transparent 72%
+  );
+  filter: blur(8px);
+  transition: opacity 0.6s ease;
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  bottom: -70%;
+  left: -10%;
+  width: 55%;
+  height: 130%;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--glow2, 91 191 174) / 0.14),
+    transparent 70%
+  );
+}
+[data-theme='light'] .hero::before {
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--glow, 91 191 174) / 0.22),
+    transparent 72%
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                            */
+/* ------------------------------------------------------------------ */
+.field {
+  background-color: rgb(var(--raise));
+  border: 1px solid rgb(var(--river));
+  border-radius: 10px;
+  color: rgb(var(--ink));
+  font-size: 13px;
+  line-height: 1.25rem;
+  padding: 8px 12px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.field::placeholder {
+  color: rgb(var(--slate));
+}
+.field:hover {
+  border-color: rgb(var(--slate) / 0.55);
+}
+select.field {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238EA2AE' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.12s ease, background-color 0.15s ease,
+    border-color 0.15s ease, opacity 0.15s ease;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: rgb(var(--ink));
+  color: rgb(var(--paper));
+}
+.btn-primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+.btn-secondary {
+  background: rgb(var(--raise));
+  border-color: rgb(var(--river));
+  color: rgb(var(--ink));
+}
+.btn-secondary:hover:not(:disabled) {
+  border-color: rgb(var(--slate) / 0.6);
+}
+.btn-quiet {
+  color: rgb(var(--slate));
+  padding: 6px 10px;
+}
+.btn-quiet:hover:not(:disabled) {
+  color: rgb(var(--ink));
+  background: rgb(var(--ink) / 0.06);
+}
+
+/* Range slider: --pct (fill length) and --fill (fill colour) are set inline */
+input[type='range'].slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--fill, rgb(var(--ink))) 0%,
+    var(--fill, rgb(var(--ink))) var(--pct, 50%),
+    rgb(var(--river)) var(--pct, 50%),
+    rgb(var(--river)) 100%
+  );
+}
+input[type='range'].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgb(var(--ink));
+  border: 4px solid rgb(var(--panel));
+  box-shadow: 0 0 0 1px rgb(var(--slate) / 0.5), 0 3px 10px rgb(0 0 0 / 0.35);
+  transition: transform 0.15s ease;
+}
+input[type='range'].slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgb(var(--ink));
+  border: 4px solid rgb(var(--panel));
+  box-shadow: 0 0 0 1px rgb(var(--slate) / 0.5), 0 3px 10px rgb(0 0 0 / 0.35);
+  transition: transform 0.15s ease;
+}
+input[type='range'].slider::-moz-range-track {
+  background: transparent;
+}
+input[type='range'].slider:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+input[type='range'].slider:active::-moz-range-thumb {
+  transform: scale(1.18);
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion. Everything here is switched off by the reduced-motion rule  */
+/* at the bottom of this file.                                         */
+/* ------------------------------------------------------------------ */
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.page-in {
+  animation: pageIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.fade-in {
+  animation: fadeIn 0.35s ease-out both;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.slide-down {
+  animation: slideDown 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes tileIn {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tile-in {
+  animation: tileIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 14ms);
+}
+
+@keyframes growX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.grow-x {
+  transform-origin: left center;
+  animation: growX 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms + 150ms);
+}
+
+@keyframes growY {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+.grow-y {
+  transform-origin: bottom center;
+  animation: growY 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+@keyframes livePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(var(--live) / 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgb(var(--live) / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--live) / 0);
+  }
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgb(var(--live));
+  animation: livePulse 2.4s ease-out infinite;
+}
+
+@keyframes skeletonPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+.skeleton {
+  background: rgb(var(--river) / 0.55);
+  border-radius: 8px;
+  animation: skeletonPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes progressSlide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+.progress-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  overflow: hidden;
+  z-index: 5;
+  pointer-events: none;
+}
+.progress-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--ink) / 0.9),
+    transparent
+  );
+  animation: progressSlide 1.1s ease-in-out infinite;
+}
+
+@keyframes flashChange {
+  from {
+    background-color: rgb(var(--ink) / 0.14);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.flash-change {
+  animation: flashChange 0.9s ease-out both;
+}
+
+/* ------------------------------------------------------------------ */
+/* Map (Leaflet) skin                                                  */
+/* ------------------------------------------------------------------ */
+.leaflet-container {
+  background: rgb(var(--paper));
+  font-family: 'Public Sans', system-ui, sans-serif;
+  outline: none;
+}
+/* Ward colours cross-fade when the day changes */
+.leaflet-interactive {
+  transition: fill 0.45s ease-out, fill-opacity 0.3s ease-out, stroke 0.25s ease-out,
+    stroke-width 0.2s ease-out;
+  cursor: pointer;
+}
+.leaflet-zoom-anim .leaflet-interactive {
+  transition: none;
+}
+@keyframes extremePulse {
+  0%,
+  100% {
+    stroke-opacity: 1;
+  }
+  50% {
+    stroke-opacity: 0.22;
+  }
+}
+.ward-extreme {
+  animation: extremePulse 2.4s ease-in-out infinite;
+}
+
+.heat-tooltip.leaflet-tooltip {
+  background: rgb(var(--panel) / 0.94);
+  color: rgb(var(--ink));
+  border: 1px solid rgb(var(--river));
+  border-radius: 10px;
+  padding: 8px 11px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.heat-tooltip.leaflet-tooltip::before {
+  display: none;
+}
+.leaflet-control-attribution {
+  background: rgb(var(--panel) / 0.72) !important;
+  color: rgb(var(--slate)) !important;
+  font-size: 10px !important;
+}
+.leaflet-control-attribution a {
+  color: rgb(var(--slate)) !important;
+}
+.leaflet-bar {
+  border: 1px solid rgb(var(--river)) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  box-shadow: none !important;
+}
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  background-color: rgb(var(--panel)) !important;
+  color: rgb(var(--ink)) !important;
+  border-bottom-color: rgb(var(--river)) !important;
+}
+.leaflet-bar a:hover {
+  background-color: rgb(var(--raise)) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Landing page                                                        */
+/* ------------------------------------------------------------------ */
+.heat-text {
+  background: linear-gradient(90deg, #f4c84e 0%, #f28a3a 52%, #e23d55 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.landing-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.08;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+[data-theme='light'] .landing-grain {
+  opacity: 0.05;
+  mix-blend-mode: multiply;
+}
+
+.landing-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 95% at 62% 45%,
+    transparent 40%,
+    rgb(var(--paper) / 0.88) 100%
+  );
+}
+
+/* Keeps headline text readable over the brightest wards */
+.hero-scrim {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--paper) / 0.9) 0%,
+    rgb(var(--paper) / 0.55) 46%,
+    transparent 78%
+  );
+}
+@media (max-width: 767px) {
+  .hero-scrim {
+    background: linear-gradient(
+      180deg,
+      rgb(var(--paper) / 0.78) 0%,
+      rgb(var(--paper) / 0.45) 70%,
+      transparent 100%
+    );
+  }
+}
+
+.landing-card {
+  background: rgb(var(--panel) / 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  border: 1px solid rgb(var(--river) / 0.9);
+  border-radius: 18px;
+}
+
+@keyframes cueBob {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(6px);
+    opacity: 1;
+  }
+}
+.scroll-cue {
+  animation: cueBob 2.2s ease-in-out infinite;
+}
+
+@keyframes caretBlink {
+  50% {
+    opacity: 0;
+  }
+}
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: rgb(var(--ink));
+  animation: caretBlink 1s steps(1) infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion: no animation, no transitions, no staggered delays.  */
+/* ------------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
